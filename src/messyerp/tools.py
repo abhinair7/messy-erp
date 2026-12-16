@@ -9,6 +9,9 @@ from __future__ import annotations
 import re
 import sqlite3
 from pathlib import Path
+from typing import Any, Callable, Optional
+
+from .observability import tool_span
 
 HIDDEN = re.compile(r"\b_truth_\w*|\b_meta\b", re.IGNORECASE)
 FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|attach|pragma|replace|vacuum)\b",
@@ -17,7 +20,8 @@ FORBIDDEN = re.compile(r"\b(insert|update|delete|drop|alter|create|attach|pragma
 
 class ErpTools:
     def __init__(self, db: str | Path, max_rows: int = 200):
-        self.con = sqlite3.connect(f"file:{Path(db)}?mode=ro", uri=True)
+        # check_same_thread=False: the API serves tool calls from a thread pool; reads only.
+        self.con = sqlite3.connect(f"file:{Path(db)}?mode=ro", uri=True, check_same_thread=False)
         self.max_rows = max_rows
         self.calls = 0
 
@@ -82,9 +86,12 @@ class ErpTools:
                            "required": ["query"]}}},
     ]
 
-    def call(self, name: str, args: dict):
-        fn = {"list_tables": self.list_tables, "describe_table": self.describe_table,
-              "profile_table": self.profile_table, "run_sql": self.run_sql}.get(name)
-        if fn is None:
-            raise ValueError(f"unknown tool {name!r}")
-        return fn(**args)
+    def call(self, name: str, args: dict) -> Any:
+        table: dict[str, Callable[..., Any]] = {
+            "list_tables": self.list_tables, "describe_table": self.describe_table,
+            "profile_table": self.profile_table, "run_sql": self.run_sql}
+        fn: Optional[Callable[..., Any]] = table.get(name)
+        with tool_span(name):
+            if fn is None:
+                raise ValueError(f"unknown tool {name!r}")
+            return fn(**args)

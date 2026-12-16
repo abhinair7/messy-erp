@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "messy-erp"
-version = "0.1.0"
+version = "0.2.0"
 description = "Can you trust an AI agent on real enterprise data? A seeded ERP sandbox with planted data problems, read-only agent tools, and exact-answer evaluation."
 readme = "README.md"
 requires-python = ">=3.9"
@@ -13,7 +13,10 @@ authors = [{ name = "Abhishek Vinod Nair" }]
 dependencies = ["httpx>=0.27"]
 
 [project.optional-dependencies]
-dev = ["pytest>=8"]
+api = ["fastapi>=0.110", "uvicorn>=0.29", "sqlalchemy>=2.0", "prometheus-client>=0.20"]
+mcp = ["mcp>=2.3; python_version >= '3.10'"]
+all = ["messy-erp[api,mcp]"]
+dev = ["messy-erp[all]", "pytest>=8", "httpx>=0.27", "ruff>=0.6", "mypy>=1.10"]
 
 [project.scripts]
 messyerp = "messyerp.cli:main"
@@ -24,3 +27,19 @@ packages = ["src/messyerp"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py39"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+ignore = ["UP006", "UP007", "UP035", "UP045", "B008"]
+
+[tool.mypy]
+python_version = "3.10"
+files = ["src/messyerp"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true

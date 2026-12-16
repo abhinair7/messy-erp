@@ -15,6 +15,7 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
+from typing import Any
 
 SCHEMA = """
 CREATE TABLE suppliers (
@@ -101,7 +102,8 @@ def generate(path: str | Path, cfg: Config = Config()) -> Path:
     sups = [(i + 1, n, rng.choice([7, 14, 21, 30, 45, 60])) for i, n in enumerate(_SUPPLIERS)]
     con.executemany("INSERT INTO suppliers VALUES (?,?,?)", sups)
 
-    parts, truth = [], []
+    parts: list[list[Any]] = []
+    truth: list[tuple[str, str, str]] = []
     seen = set()
     for pid in range(1, cfg.n_parts + 1):
         while True:
@@ -132,9 +134,9 @@ def generate(path: str | Path, cfg: Config = Config()) -> Path:
     con.executemany("INSERT INTO parts VALUES (?,?,?,?,?,?,?,?,?)", parts)
 
     # Inventory, with planted unit mix-ups and negative counts
-    inv = {p[0]: [p[0], rng.randint(0, 600), "EACH"] for p in parts}
-    for dup, src in dup_of.items():
-        inv[dup][1] = inv[src][1]      # same physical stock, recorded twice
+    inv: dict[int, list[Any]] = {p[0]: [p[0], rng.randint(0, 600), "EACH"] for p in parts}
+    for dup_id, src_id in dup_of.items():
+        inv[dup_id][1] = inv[src_id][1]      # same physical stock, recorded twice
     multi_case = [p for p in parts[: cfg.n_parts] if p[4] > 1 and p[0] not in dup_of.values()]
     for p in rng.sample(multi_case, max(1, int(cfg.n_parts * cfg.rate))):
         inv[p[0]][1] = max(1, inv[p[0]][1] // p[4])   # counted in cases
@@ -149,7 +151,8 @@ def generate(path: str | Path, cfg: Config = Config()) -> Path:
 
     # Sales history
     start = cfg.today - timedelta(days=cfg.history_days)
-    sales, sid = [], 1
+    sales: list[tuple[Any, ...]] = []
+    sid = 1
     for p in parts[: cfg.n_parts]:
         daily = rng.choice([0.05, 0.2, 0.5, 1, 2, 4])
         for k in range(cfg.history_days):
@@ -159,7 +162,8 @@ def generate(path: str | Path, cfg: Config = Config()) -> Path:
     con.executemany("INSERT INTO sales VALUES (?,?,?,?)", sales)
 
     # Purchase orders
-    pos, po_id = [], 1
+    pos: list[list[Any]] = []
+    po_id = 1
     sup_lead = {s[0]: s[2] for s in sups}
     for p in parts[: cfg.n_parts]:
         for _ in range(rng.randint(1, 5)):

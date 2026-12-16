@@ -12,6 +12,21 @@ messy-erp is a free, reproducible test for exactly that:
    - **Audit:** find the planted problems (precision and recall, per problem type).
    - **Business questions with exact answers:** inventory value, past-due purchase orders, 30-day stockouts, top suppliers by spend. Gold answers are computed in Python with the correct business rules, so an agent that ignores the mess gets them wrong.
 4. **Runs on free local models** through Ollama, or any OpenAI-compatible endpoint.
+5. **Ships as a service.** An MCP server for Claude Desktop and other agents, a FastAPI service with run history and a live leaderboard, Prometheus metrics, and a Docker image.
+
+## Architecture
+
+```
+Claude Desktop, MCP agents ──► MCP server ─────────┐
+HTTP clients ──► FastAPI  /tools/{name} ───────────┼──► ErpTools (read-only, guarded) ──► SQLite ERP
+                 FastAPI  /runs ──► background run ──► agent loop ──┘        └──► LLM (Ollama or any
+                 FastAPI  /leaderboard ◄── SQLAlchemy run store                    OpenAI-compatible API)
+                 FastAPI  /metrics     ◄── Prometheus counters + JSON logs
+```
+
+- **Guardrails live in one place** (`ErpTools`): read-only connection, single `SELECT` only, banned keywords, hidden answer key, 200-row cap. The MCP server, the REST API and the agent loop all go through it, so every surface enforces the same rules.
+- **Every tool call is measured**: outcome (`ok`, `refused`, `error`) and latency go to Prometheus and to structured JSON logs.
+- **Runs are durable**: each benchmark run is stored with its status, full report or error, via SQLAlchemy (SQLite by default, any SQLAlchemy URL such as PostgreSQL in a shared deployment). A failed model call is recorded, not raised.
 
 ## Planted problems
 
@@ -28,7 +43,7 @@ messy-erp is a free, reproducible test for exactly that:
 
 ```bash
 pip install -e ".[dev]"
-pytest                                    # 10 tests, no network, no API keys
+pytest                                    # 19 tests, no network, no API keys
 
 messyerp generate --out erp.db --seed 7   # build the sandbox
 messyerp baseline --db erp.db             # deterministic SQL checks: the reference score
@@ -37,6 +52,31 @@ messyerp gold     --db erp.db             # see the business questions and gold 
 # Run an agent on a free local model
 ollama pull qwen2.5:7b
 messyerp run --db erp.db --model qwen2.5:7b
+```
+
+### As a service
+
+```bash
+messyerp serve --db erp.db --port 8000          # REST API, docs at localhost:8000/docs
+curl -X POST localhost:8000/runs -H 'content-type: application/json' -d '{"model":"qwen3.5:4b"}'
+curl localhost:8000/leaderboard
+curl localhost:8000/metrics
+
+docker compose up -d                            # API + Ollama in containers
+docker compose exec ollama ollama pull qwen3.5:4b
+```
+
+### As an MCP server
+
+```bash
+messyerp mcp --db erp.db                        # stdio
+messyerp mcp --db erp.db --http --port 8001     # streamable HTTP at /mcp
+```
+
+Claude Desktop config:
+
+```json
+{"mcpServers": {"messy-erp": {"command": "messyerp", "args": ["mcp", "--db", "/path/to/erp.db"]}}}
 ```
 
 `run` reports audit precision and recall, question accuracy, tool calls, failed tool calls, tokens and wall-clock time.
@@ -69,7 +109,8 @@ I build AI systems on top of a live ERP for a manufacturer. The hardest bugs wer
 - [x] Read-only tool layer with guardrails
 - [x] Deterministic baseline, exact-answer business questions, agent loop, scoring
 - [x] First leaderboard on open models
-- [ ] MCP server exposing the same tools
+- [x] MCP server exposing the same tools
+- [x] REST API with run history, leaderboard and Prometheus metrics; Docker image
 - [ ] Harder modes: messier text fields, multi-currency, unit changes over time
 
 ## License

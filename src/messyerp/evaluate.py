@@ -44,7 +44,36 @@ def score_questions(questions: list[Question], answers: dict[str, object]) -> di
 
 
 def summarize_errors(questions: list[Question], answers: dict[str, object]) -> Counter:
-    c = Counter()
+    c: Counter[str] = Counter()
     for q in questions:
         c["correct" if grade(q, answers.get(q.qid)) == 1.0 else "incorrect"] += 1
     return c
+
+
+def run_benchmark(client, db: str, max_steps: int = 20) -> dict:
+    """Run the audit task and every business question against one model; return the report."""
+    from .agent import AUDIT_TASK, QUESTION_TASK, run
+    from .questions import build_questions
+    from .tools import ErpTools
+
+    con = sqlite3.connect(db)
+    audit, t1 = run(client, ErpTools(db), AUDIT_TASK, max_steps=max_steps)
+    questions = build_questions(con)
+    answers: dict[str, object] = {}
+    traces = [t1]
+    for q in questions:
+        ans, t = run(client, ErpTools(db), QUESTION_TASK, q.text, max_steps=max_steps)
+        answers[q.qid] = ans.get("answer")
+        traces.append(t)
+    return {
+        "model": getattr(client, "model", "unknown"),
+        "audit": score_audit(parse_issues(audit), truth(con)),
+        "questions": score_questions(questions, answers),
+        "cost": {
+            "tool_calls": sum(t.tool_calls for t in traces),
+            "tool_errors": sum(t.tool_errors for t in traces),
+            "input_tokens": sum(t.input_tokens for t in traces),
+            "output_tokens": sum(t.output_tokens for t in traces),
+            "seconds": round(sum(t.seconds for t in traces), 1),
+        },
+    }

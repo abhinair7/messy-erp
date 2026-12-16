@@ -12,6 +12,7 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Any
 
 
 @dataclass
@@ -19,7 +20,7 @@ class Question:
     qid: str
     text: str
     kind: str            # "number" or "set"
-    gold: object
+    gold: Any
     tolerance: float = 0.005   # relative tolerance for numbers
 
 
@@ -104,7 +105,7 @@ def build_questions(con: sqlite3.Connection) -> list[Question]:
     ]
 
 
-def grade(q: Question, answer) -> float:
+def grade(q: Question, answer: Any) -> float:
     """1.0 for a correct number; Jaccard overlap for sets."""
     if answer is None:
         return 0.0
@@ -115,8 +116,8 @@ def grade(q: Question, answer) -> float:
             return 0.0
         g = float(q.gold)
         return 1.0 if abs(a - g) <= max(abs(g) * q.tolerance, 1e-9) else 0.0
-    a = {str(x).strip() for x in answer}
-    g = {str(x) for x in q.gold}
-    if not a and not g:
+    got = {str(x).strip() for x in answer}
+    want = {str(x) for x in q.gold}
+    if not got and not want:
         return 1.0
-    return len(a & g) / len(a | g)
+    return len(got & want) / len(got | want)
