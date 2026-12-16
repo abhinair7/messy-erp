@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "messy-erp"
+version = "0.1.0"
+description = "Can you trust an AI agent on real enterprise data? A seeded ERP sandbox with planted data problems, read-only agent tools, and exact-answer evaluation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Abhishek Vinod Nair" }]
+dependencies = ["httpx>=0.27"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+messyerp = "messyerp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/messyerp"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
