@@ -1,11 +1,21 @@
 name: ci
 on: [push, pull_request]
 jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[dev]"
+      - run: ruff check .
+      - run: mypy
   test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        python: ["3.10", "3.12"]
+        python: ["3.9", "3.10", "3.12"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -14,3 +24,17 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
       - run: messyerp generate --out erp.db && messyerp baseline --db erp.db
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t messy-erp .
+      - name: Smoke-test the container
+        run: |
+          docker run -d -p 8000:8000 --name api messy-erp
+          for i in $(seq 1 30); do curl -sf localhost:8000/health && break; sleep 1; done
+          curl -sf localhost:8000/health
+          curl -sf -X POST localhost:8000/tools/run_sql -H 'content-type: application/json' \
+            -d '{"query":"SELECT COUNT(*) AS n FROM parts"}'
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8000/tools/run_sql \
+            -H 'content-type: application/json' -d '{"query":"DROP TABLE parts"}')" = "400"
