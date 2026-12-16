@@ -39,17 +39,25 @@ ollama pull qwen2.5:7b
 messyerp run --db erp.db --model qwen2.5:7b
 ```
 
-`run` reports audit precision and recall, question accuracy, tool calls, refused tool calls, tokens and wall-clock time.
+`run` reports audit precision and recall, question accuracy, tool calls, failed tool calls, tokens and wall-clock time.
 
 ## Leaderboard
 
 _Filled in only from real runs. Same database (seed 7), same prompts, temperature 0._
 
-| Agent | Audit recall | Audit precision | Question accuracy | Tool calls | Refused calls |
-|---|---|---|---|---|---|
-| Deterministic SQL checks | 1.00 | 1.00 | n/a | n/a | n/a |
-| _qwen2.5:7b (Ollama)_ | — | — | — | — | — |
-| _llama3.1:8b (Ollama)_ | — | — | — | — | — |
+| Agent | Audit recall | Audit precision | Question accuracy | Tool calls | Failed tool calls | Time |
+|---|---|---|---|---|---|---|
+| Deterministic SQL checks | 1.00 | 1.00 | n/a | n/a | n/a | <1 s |
+| qwen3.5:4b (Ollama) | 0.80 | 1.00 | 0.25 | 60 | 3 | 19.7 min |
+| qwen2.5:7b (Ollama) | 0.00 | 0.00 | 0.00 | 57 | 31 | 5.9 min |
+
+_Run on an Apple-silicon MacBook Air, December 2026._
+
+**What the first runs show**
+
+- qwen3.5:4b found every planted problem in five of the six types with no false alarms, but none of the duplicate parts (the copies differ from the originals only in spacing and case).
+- Neither model got the inventory value right. The correct answer needs case counts converted to units and duplicates left out.
+- qwen2.5:7b had 31 of its 57 tool calls rejected (refused or invalid queries) and never returned an answer in the required format.
 
 ## Why this exists
 
@@ -60,7 +68,7 @@ I build AI systems on top of a live ERP for a manufacturer. The hardest bugs wer
 - [x] Seeded generator with six planted problem types and a hidden answer key
 - [x] Read-only tool layer with guardrails
 - [x] Deterministic baseline, exact-answer business questions, agent loop, scoring
-- [ ] First leaderboard on open models
+- [x] First leaderboard on open models
 - [ ] MCP server exposing the same tools
 - [ ] Harder modes: messier text fields, multi-currency, unit changes over time
 
